@@ -8,6 +8,7 @@
 ## 特点
 
 - **一键部署**：Deploy 按钮会自动 Fork 仓库，向导里点一下“新建数据库”即可创建 D1，无需提前去控制台建库。
+- **Fork 自动同步**：自带 GitHub Actions，每天北京时间 02:00 自动把上游最新产物同步到你的 Fork，无需手动 Sync fork。
 - 数据库表结构由 Worker 在**首次请求时自动创建**，无需执行任何 SQL 命令。
 - 只需要一个 Worker + 一个 D1 数据库，部署后即可通过浏览器使用。
 
@@ -25,7 +26,7 @@
 4. 部署完成后，去 Worker → **设置 → 变量与 Secrets** 添加 `AUTH_PASSWORD`、`AUTH_SECRET`、`KEY_SECRET`（见下方「部署后必做」）。
 5. 打开 Worker 域名（如 `https://oci-helper-serverless.<你的子域>.workers.dev`）登录，首次请求会自动建表。
 
-> 以后更新：到你 Fork 的仓库点 **Sync fork → Update branch**，Cloudflare 会自动重新部署。
+> 以后更新：Fork 自带每日自动同步（北京时间 02:00），无需手动操作；也可以在 Actions → **Upstream Sync** 里手动运行。
 
 ## 方式二：Fork + 手动创建 D1 + 连接 GitHub（可选）
 
@@ -89,6 +90,8 @@ wrangler deploy
 - **打不开登录页但不知道密码**：未设置 `AUTH_PASSWORD` 时到 Worker 实时日志查看随机初始密码，或直接设置该变量。
 - **改了 `KEY_SECRET` 后原有 OCI 配置报解密失败**：这是预期行为，加密密钥已变，需重新录入私钥等敏感信息。
 - **报 `Cannot apply new-sqlite-class migration ...` (10074)**：说明你的 Worker 里已有早期的 Durable Object 命名空间。本仓库配置已改用声明式 `exports`，正常情况下不会触发；若仍出现，请用最新仓库重新同步部署，或删除旧 Worker 后重建（D1 数据不受影响，`KEY_SECRET` 需沿用）。
+- **Fork 后没有自动同步**：Fork 默认不运行工作流，需要到 Actions 页手动启用；定时工作流在 Fork 中也可能默认禁用，启用后才会按计划执行。若上游改过 `.github/workflows/sync.yml`，GitHub 会暂停定时任务，手动运行一次「Upstream Sync」即可恢复。
+- **自动同步提示冲突**：通常是 `wrangler.toml` 里的 `database_id` 与上游不同，保留你自己的值，其余合并上游即可。
 
 ## 需要哪些API权限
 在 OCI 控制台创建一个 IAM 用户 + API Key，把 user OCID / tenancy OCID / fingerprint / 私钥填到系统设置。建议给该用户单独的组，策略最小化，例如：
@@ -105,11 +108,20 @@ Allow group <你的组> to inspect limits in tenancy
 
 ## 后续更新
 
-所有部署方式都基于**你 Fork 的仓库**，更新流程一致：
+所有部署方式都基于**你 Fork 的仓库**。仓库自带 `.github/workflows/sync.yml`，Fork 后每天北京时间 **02:00** 自动同步上游 `Yohann0617/oci-helper-serverless-cf` 的 `main`。
 
-1. 在你 Fork 的仓库页面点 **Sync fork → Update branch**。
-2. Cloudflare 会自动重新构建部署；若没有自动触发，就到 Worker 的「部署」页点一次 **Deploy**。
-3. 若同步时 `wrangler.toml` 出现冲突，**保留你自己填的 `database_id`**，只合并源仓库的其他改动。
+首次 Fork 需要做一次准备：
+
+1. 打开你自己仓库的 **Actions** 标签，点「I understand my workflows, go ahead and enable them」；
+2. 如果仓库/组织限制了第三方 Action，允许 `aormsby/Fork-Sync-With-Upstream-action`；
+3. 之后每天自动同步，Cloudflare 会按新提交自动重新部署；也可以到 Actions → **Upstream Sync** → **Run workflow** 手动触发。
+
+手动同步（备用）：在 Fork 仓库页面点 **Sync fork → Update branch**。
+
+注意：
+
+- 若同步时 `wrangler.toml` 出现冲突，**保留你自己填的 `database_id`**，只合并源仓库的其他改动；
+- 若上游更新了 workflow 文件，GitHub 可能暂停定时任务，手动运行一次「Upstream Sync」即可恢复。
 
 ## 隐私与数据
 
